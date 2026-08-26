@@ -358,6 +358,11 @@ __declspec(dllexport) auto __stdcall expCreatePlugin(const char* args) -> IPlugi
     return new kpacket::plugin();
 }
 
+__declspec(dllexport) auto __stdcall expDestroyPlugin(void* instance) -> void
+{
+    delete static_cast<kpacket::plugin*>(instance);
+}
+
 __declspec(dllexport) auto __stdcall expGetInterfaceVersion(void) -> double
 {
     return ASHITA_INTERFACE_VERSION;

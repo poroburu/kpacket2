@@ -13,10 +13,21 @@ EXPORTS
 
 ;---------------------------------------------------------------------------------------------------
 ;
+; DestroyPlugin Export (expDestroyPlugin)
+;
+; Export used to destroy the created plugin instance returned from expCreatePlugin.
+; Required by Ashita 4.3 (interface 4.30). Missing this export fails /load.
+;
+;---------------------------------------------------------------------------------------------------
+
+    expDestroyPlugin            @2
+
+;---------------------------------------------------------------------------------------------------
+;
 ; GetInterfaceVersion Export (expGetInterfaceVersion)
 ;
 ; Export used to report the Ashita interface version this plugin was compiled against.
 ;
 ;---------------------------------------------------------------------------------------------------
 
-    expGetInterfaceVersion      @2
+    expGetInterfaceVersion      @3

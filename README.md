@@ -31,14 +31,27 @@ vcpkg install cppzmq nlohmann-json
 
 ### Building
 
+Preferred on this machine (HorizonXI deploy):
+
+```powershell
+# Close HorizonXI / Ashita first so plugins\kpacket.dll is not locked.
+powershell -File C:\Users\porob\git\kdev\kpacket2\build.ps1
+```
+
+That configures against the **installed** Ashita SDK (`%APPDATA%\HorizonXI-Launcher\HorizonXI\Game\plugins\sdk`) and copies `kpacket.dll` plus `libzmq` into `plugins\`.
+
+Manual CMake:
+
 1. Clone the repository with submodules
-2. Configure with CMake: `cmake --preset=default`
-3. Build: `cmake --build build --config Release`
-4. Plugin will be copied to Ashita plugins directory automatically
+2. Point `ASHITA4_SDK_PATH` at the current launcher SDK (interface **4.30** as of Ashita 4.3)
+3. Configure: `cmake --preset=x86-release-win`
+4. Build: `cmake --build out/build/x86-release-win --config Release`
+
+Rebuild after every HorizonXI / Ashita SDK bump. Ashita 4.3 requires the plugin to export `expCreatePlugin`, `expDestroyPlugin`, and `expGetInterfaceVersion`. A DLL built before 4.3 fails `/load` with **missing required exports** or an interface-version mismatch.
 
 ### Usage
 
-1. Load the plugin in Ashita: `/load kpacket`
+1. Load the plugin in Ashita: `/load kpacket` (Ashita log: `ZMQ relay system initialized successfully`)
 2. Start the packet monitor client: `./bin/examples/packet_monitor.exe`
 3. Connect your tools to ZMQ endpoints:
    - `tcp://localhost:5555` - Packet streaming (SUB)

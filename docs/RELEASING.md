@@ -55,6 +55,6 @@ Tag **kpacket2 before kparser2** when releasing a paired RC.
 
 ## Install
 
-1. Extract `kpacket.dll` (and any bundled runtime DLLs) to your Ashita `plugins/` folder.
-2. `/load kpacket` in-game.
+1. Extract `kpacket.dll` (and any bundled runtime DLLs, including `libzmq-mt-*.dll`) to your Ashita `plugins/` folder.
+2. `/load kpacket` in-game. Ashita 4.3 requires `expCreatePlugin`, `expDestroyPlugin`, and `expGetInterfaceVersion` (rebuild against the launcher SDK after updates).
 3. Connect clients to `tcp://localhost:5555` and `tcp://localhost:5556`.
