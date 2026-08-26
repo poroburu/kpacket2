@@ -136,6 +136,19 @@ Response:
 }
 ```
 
+### Echo / notify Command
+
+Prints a line in the Ashita chat log (local UI only; does **not** inject an FFXI 0x17 packet). The plugin queues the text on the command thread and writes it from `Direct3DPresent`.
+
+```json
+{
+  "command": "echo",
+  "params": { "text": "Recording started (120s). Cast: Yell, Cure, Protect, Blaze Spikes" }
+}
+```
+
+`notify` is an alias. Response: `{"ok": true}`.
+
 ### Statistics Command
 ```json
 {

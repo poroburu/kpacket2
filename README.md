@@ -55,8 +55,10 @@ Rebuild after every HorizonXI / Ashita SDK bump. Ashita 4.3 requires the plugin 
 2. Start the packet monitor client: `./bin/examples/packet_monitor.exe`
 3. Connect your tools to ZMQ endpoints:
    - `tcp://localhost:5555` - Packet streaming (SUB)
-   - `tcp://localhost:5556` - Commands (REQ)
+   - `tcp://localhost:5556` - Commands (REQ): `hello`, `status`, `stats`, **`echo`** / `notify` (prints a line in Ashita chat; not FFXI packet inject)
    - `tcp://localhost:5557` - Reliable queue (PULL)
+
+In-game you should see `[kpacket] Recording started (120s)` when `kparser2.cli record` starts. Use `--prompt` for a second line (`Cast: Yell, Cure, Protect`). `/reload kpacket` after rebuilding.
 
 ## Packet Format
 

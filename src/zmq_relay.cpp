@@ -75,6 +75,13 @@ ZmqRelay::ZmqRelay(const Config& config)
     RegisterCommandHandler("stats", [this](const nlohmann::json& params) {
         return HandleStatsCommand(params);
     });
+
+    RegisterCommandHandler("echo", [this](const nlohmann::json& params) {
+        return HandleEchoCommand(params);
+    });
+    RegisterCommandHandler("notify", [this](const nlohmann::json& params) {
+        return HandleEchoCommand(params);
+    });
 }
 
 ZmqRelay::~ZmqRelay() {
@@ -182,6 +189,10 @@ void ZmqRelay::SetPacketInjector(PacketInjector injector) {
 
 void ZmqRelay::SetPlayerNameProvider(PlayerNameProvider provider) {
     player_name_provider_ = std::move(provider);
+}
+
+void ZmqRelay::SetChatEcho(ChatEcho echo) {
+    chat_echo_ = std::move(echo);
 }
 
 void ZmqRelay::PublisherThread() {
@@ -341,7 +352,8 @@ std::string ZmqRelay::HandleHelloCommand(const nlohmann::json& /*params*/) {
     response["release_version"] = KPACKET_RELEASE_VERSION;
     response["session_uuid"] = session_uuid_;
     response["capabilities"] = {
-        {"multipart_raw", config_.pub_use_multipart_raw}
+        {"multipart_raw", config_.pub_use_multipart_raw},
+        {"echo", true}
     };
 
     if (player_name_provider_) {
@@ -351,6 +363,34 @@ std::string ZmqRelay::HandleHelloCommand(const nlohmann::json& /*params*/) {
     }
 
     return response.dump();
+}
+
+std::string ZmqRelay::HandleEchoCommand(const nlohmann::json& params) {
+    std::string text = params.value("text", std::string());
+    if (text.empty()) {
+        text = params.value("message", std::string());
+    }
+
+    if (text.empty()) {
+        return R"({"error": "text is required"})";
+    }
+
+    for (char& ch : text) {
+        if (ch == '\r' || ch == '\n' || ch == '\t') {
+            ch = ' ';
+        }
+    }
+
+    if (text.size() > 240) {
+        text.resize(240);
+    }
+
+    if (!chat_echo_) {
+        return R"({"error": "Chat echo not available"})";
+    }
+
+    chat_echo_(std::move(text));
+    return R"({"ok": true})";
 }
 
 std::string ZmqRelay::HandleInjectCommand(const nlohmann::json& params) {

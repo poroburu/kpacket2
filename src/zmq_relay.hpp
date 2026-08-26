@@ -32,6 +32,8 @@
 #include <memory>
 #include <functional>
 #include <optional>
+#include <map>
+#include <string>
 
 namespace kpacket {
 
@@ -79,6 +81,11 @@ public:
     using PlayerNameProvider = std::function<std::optional<std::string>()>;
     void SetPlayerNameProvider(PlayerNameProvider provider);
 
+    // Print a line in Ashita chat. Invoked from the command thread; the plugin
+    // must marshal onto the game thread before calling IChatManager.
+    using ChatEcho = std::function<void(std::string text)>;
+    void SetChatEcho(ChatEcho echo);
+
 private:
     Config config_;
     std::unique_ptr<zmq::context_t> context_;
@@ -108,6 +115,7 @@ private:
     std::map<std::string, CommandHandler> command_handlers_;
     PacketInjector packet_injector_;
     PlayerNameProvider player_name_provider_;
+    ChatEcho chat_echo_;
     
     // Session and ids
     std::string session_uuid_;
@@ -131,6 +139,7 @@ private:
     std::string HandleFilterCommand(const nlohmann::json& params);
     std::string HandleHealthCommand(const nlohmann::json& params);
     std::string HandleStatsCommand(const nlohmann::json& params);
+    std::string HandleEchoCommand(const nlohmann::json& params);
     
     // Statistics
     struct Stats {

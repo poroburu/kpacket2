@@ -20,6 +20,7 @@
  */
 #include "kpacket.hpp"
 #include <optional>
+#include <vector>
 
 namespace kpacket
 {
@@ -95,6 +96,14 @@ namespace kpacket
                 return false;
             });
 
+            zmq_relay_->SetChatEcho([this](std::string text) {
+                std::lock_guard<std::mutex> lock(this->echo_mutex_);
+                if (this->echo_queue_.size() >= 32) {
+                    this->echo_queue_.pop();
+                }
+                this->echo_queue_.push(std::move(text));
+            });
+
             zmq_relay_->SetPlayerNameProvider([this]() -> std::optional<std::string> {
                 if (!this->core_) {
                     return std::nullopt;
@@ -157,6 +166,14 @@ namespace kpacket
 
         std::vector<std::string> args{};
         const auto count = Ashita::Commands::GetCommandArgs(command, &args);
+
+        HANDLECOMMAND("/kpacket")
+        {
+            UNREFERENCED_PARAMETER(count);
+            this->core_->GetChatManager()->Write(
+                1, false, "[kpacket] echo via JSON command on tcp://localhost:5556 (command=echo)");
+            return true;
+        }
 
         HANDLECOMMAND("/example")
         {
@@ -301,6 +318,31 @@ namespace kpacket
         UNREFERENCED_PARAMETER(pDestRect);
         UNREFERENCED_PARAMETER(hDestWindowOverride);
         UNREFERENCED_PARAMETER(pDirtyRegion);
+
+        std::vector<std::string> pending;
+        {
+            std::lock_guard<std::mutex> lock(this->echo_mutex_);
+            while (!this->echo_queue_.empty()) {
+                pending.push_back(std::move(this->echo_queue_.front()));
+                this->echo_queue_.pop();
+            }
+        }
+
+        if (pending.empty() || this->core_ == nullptr) {
+            return;
+        }
+
+        auto* chat = this->core_->GetChatManager();
+        if (chat == nullptr) {
+            return;
+        }
+
+        for (auto& line : pending) {
+            if (line.rfind("[kpacket]", 0) != 0) {
+                line.insert(0, "[kpacket] ");
+            }
+            chat->Write(1, false, line.c_str());
+        }
     }
 
     auto plugin::Direct3DSetRenderState(D3DRENDERSTATETYPE State, DWORD* Value) -> bool
