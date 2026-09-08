@@ -31,14 +31,13 @@ vcpkg install cppzmq nlohmann-json
 
 ### Building
 
-Preferred on this machine (HorizonXI deploy):
+Preferred on this machine (safe staged build):
 
 ```powershell
-# Close HorizonXI / Ashita first so plugins\kpacket.dll is not locked.
 powershell -File C:\Users\porob\git\kdev\kpacket2\build.ps1
 ```
 
-That configures against the **installed** Ashita SDK (`%APPDATA%\HorizonXI-Launcher\HorizonXI\Game\plugins\sdk`) and copies `kpacket.dll` plus `libzmq` into `plugins\`.
+That configures against the **installed** Ashita SDK (`%APPDATA%\HorizonXI-Launcher\HorizonXI\Game\plugins\sdk`) and writes a versioned artifact under `bin\staged\` without touching a running game. Use `-Deploy` before the next game launch to install `kpacket.dll` and `libzmq`.
 
 Manual CMake:
 
@@ -58,7 +57,7 @@ Rebuild after every HorizonXI / Ashita SDK bump. Ashita 4.3 requires the plugin 
    - `tcp://localhost:5556` - Commands (REQ): `hello`, `status`, `stats`, **`echo`** / `notify` (prints a line in Ashita chat; not FFXI packet inject)
    - `tcp://localhost:5557` - Reliable queue (PULL)
 
-In-game you should see `[kpacket] Recording started (120s)` when `kparser2.cli record` starts. Use `--prompt` for a second line (`Cast: Yell, Cure, Protect`). `/reload kpacket` after rebuilding.
+In-game you should see `[kpacket] Recording started (120s)` when `kparser2.cli record` starts. Use `--prompt` for a second line (`Cast: Yell, Cure, Protect`). Parser builds and parser-only resets do not require restarting FFXI; deploy a new kpacket build before the next game launch.
 
 ## Packet Format
 

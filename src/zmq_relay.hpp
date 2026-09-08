@@ -120,6 +120,7 @@ private:
     // Session and ids
     std::string session_uuid_;
     std::atomic<uint64_t> next_message_id_{1};
+    std::atomic<uint64_t> last_published_message_id_{0};
     
     // Thread functions
     void PublisherThread();

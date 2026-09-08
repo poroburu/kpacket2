@@ -17,9 +17,14 @@ cd C:\path\to\kpacket2
 .\build.ps1 -Configuration Release
 # optional oracle:
 .\build.ps1 -Configuration Release -BuildExamples
+# install only before the next game launch:
+.\build.ps1 -Configuration Release -Deploy
 ```
 
-Verify `hello` / `status` on `:5556` report `release_version` matching `VERSION`.
+The normal build stages a versioned artifact without touching a running game.
+Use `-Deploy` only before the next game launch; parser builds and parser-only
+resets do not require restarting FFXI. Verify `hello` / `status` on `:5556`
+report `release_version` matching `VERSION` after loading the deployed plugin.
 
 ## Build release zip
 

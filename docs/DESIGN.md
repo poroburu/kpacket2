@@ -96,6 +96,8 @@ All packets are serialized to JSON with the following structure:
   "packet_id": 10,
   "packet_name": "GP_CLI_COMMAND_LOGIN",
   "size": 92,
+  "session_uuid": "session_1640995200000",
+  "message_id": 15421,
   "data": "base64_encoded_packet_data",
   "metadata": {
     "injected": false,
@@ -124,6 +126,8 @@ Response:
 ```json
 {
   "status": "running",
+  "session_uuid": "session_1640995200000",
+  "last_message_id": 15421,
   "uptime": 3600,
   "config": {
     "pub_endpoint": "tcp://*:5555",
@@ -165,6 +169,7 @@ Response:
     "commands_processed": 23,
     "packets_injected": 0,
     "packets_filtered": 1205,
+    "last_message_id": 15421,
     "queue_size": 0
   }
 }

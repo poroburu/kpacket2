@@ -110,8 +110,10 @@ target_link_libraries(${ASHITA_PROJECT_NAME} PRIVATE cppzmq)
 find_package(nlohmann_json CONFIG REQUIRED)
 target_link_libraries(${ASHITA_PROJECT_NAME} PRIVATE nlohmann_json)
 
-# Copy plugin and its runtime dependency .dlls to the plugin directory
-if (WIN32)
+# Copy plugin and its runtime dependency .dlls to the plugin directory only
+# when explicitly enabled. A loaded Ashita plugin cannot be replaced safely.
+option(KPACKET_DEPLOY "Deploy the built plugin into the Ashita plugin directory" OFF)
+if (WIN32 AND KPACKET_DEPLOY)
     add_custom_command(TARGET ${ASHITA_PROJECT_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "$<TARGET_FILE:${ASHITA_PROJECT_NAME}>"

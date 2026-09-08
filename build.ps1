@@ -1,10 +1,11 @@
-# Build kpacket2 (Ashita C++ plugin) and deploy to HorizonXI plugins folder.
+# Build kpacket2 (Ashita C++ plugin). Deployment is explicit and separate.
 #
 # Usage:
-#   .\build.ps1                    # Release build (default)
+#   .\build.ps1                    # Release build and stage artifact (default)
 #   .\build.ps1 -Configuration Debug
 #   .\build.ps1 -SkipConfigure     # rebuild only
 #   .\build.ps1 -BuildExamples     # also build packet_monitor tools
+#   .\build.ps1 -Deploy             # explicitly install before launching the game
 
 [CmdletBinding()]
 param(
@@ -13,6 +14,7 @@ param(
 
     [switch] $SkipConfigure,
     [switch] $BuildExamples,
+    [switch] $Deploy,
     [switch] $SkipVcVars
 )
 
@@ -26,6 +28,7 @@ $SdkPath = Join-Path $PluginPath "sdk"
 $VcpkgRoot = Join-Path $env:USERPROFILE "git\vcpkg"
 $BinOutput = Join-Path $RepoRoot "bin\kpacket.dll"
 $DeployedDll = Join-Path $PluginPath "kpacket.dll"
+$StageDirectory = Join-Path $RepoRoot "bin\staged"
 
 function Write-Step([string] $Message) {
     Write-Host ""
@@ -73,6 +76,7 @@ function Enter-MsvcX86Environment {
     $extra = @()
     if ($SkipConfigure) { $extra += "-SkipConfigure" }
     if ($BuildExamples) { $extra += "-BuildExamples" }
+    if ($Deploy) { $extra += "-Deploy" }
     $extra += "-SkipVcVars"
     $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $PSCommandPath, "-Configuration", $Configuration) + $extra
     $argString = ($argList | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join ' '
@@ -88,7 +92,7 @@ Write-Step "kpacket2 build ($Configuration)"
 Write-Host "Repo:       $RepoRoot"
 Write-Host "Preset:     $PresetName"
 Write-Host "Build dir:  $BuildDir"
-Write-Host "Deploy to:  $PluginPath"
+Write-Host "Deploy to:  $PluginPath (only with -Deploy)"
 
 if (-not (Test-Command cmake)) {
     throw "cmake not found on PATH."
@@ -138,9 +142,19 @@ function Deploy-Plugin {
 
 Push-Location $RepoRoot
 try {
+    # Keep deployment out of CMake's POST_BUILD hook. A live game may hold
+    # the destination DLL open; the build must still produce a usable staged
+    # artifact in that case.
+    $cmakeDeploy = "OFF"
     if (-not $SkipConfigure) {
         Write-Step "Configuring CMake preset: $PresetName"
-        cmake --preset $PresetName --fresh
+        cmake --preset $PresetName --fresh "-DKPACKET_DEPLOY=$cmakeDeploy"
+        if ($LASTEXITCODE -ne 0) {
+            throw "cmake configure failed with exit code $LASTEXITCODE"
+        }
+    }
+    else {
+        cmake -S $RepoRoot -B $BuildDir "-DKPACKET_DEPLOY=$cmakeDeploy"
         if ($LASTEXITCODE -ne 0) {
             throw "cmake configure failed with exit code $LASTEXITCODE"
         }
@@ -170,10 +184,14 @@ if (-not (Test-Path $BinOutput)) {
 }
 
 if ($buildExit -ne 0) {
-    Write-Warning "CMake reported exit code $buildExit (often the POST_BUILD copy step when the game has the plugin loaded)."
+    throw "cmake build failed with exit code $buildExit"
 }
 
-$deployed = Deploy-Plugin
+$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+New-Item -ItemType Directory -Path $StageDirectory -Force | Out-Null
+$stagedOutput = Join-Path $StageDirectory "kpacket-$Configuration-$stamp.dll"
+Copy-Item -Path $BinOutput -Destination $stagedOutput -Force
+Write-Host "Staged artifact: $stagedOutput"
 
 Write-Step "Verifying outputs"
 
@@ -186,9 +204,15 @@ foreach ($path in $found) {
     Write-Host "OK  $($item.FullName)  ($([math]::Round($item.Length / 1KB, 1)) KB, $($item.LastWriteTime))"
 }
 
-if (-not $deployed) {
+if (-not $Deploy) {
     Write-Host ""
-    Write-Host "Build artifact ready in bin\, but deploy was skipped because the game has kpacket.dll loaded." -ForegroundColor Yellow
+    Write-Host "Build succeeded without touching the running game. Use -Deploy before the next game launch." -ForegroundColor Green
+    exit 0
+}
+
+if (-not (Deploy-Plugin)) {
+    Write-Host ""
+    Write-Host "Build succeeded, but deployment was skipped because kpacket.dll is loaded. The game does not need to be reset for parser work." -ForegroundColor Yellow
     exit 2
 }
 

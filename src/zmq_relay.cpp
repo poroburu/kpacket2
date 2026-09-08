@@ -211,7 +211,8 @@ void ZmqRelay::PublisherThread() {
             auto json_msg = PacketToJson(pkt);
             json_msg["version"] = config_.protocol_version;
             json_msg["session_uuid"] = session_uuid_;
-            json_msg["message_id"] = next_message_id_++;
+            const auto message_id = next_message_id_++;
+            json_msg["message_id"] = message_id;
 
             std::string topic = TopicForPacket(pkt);
 
@@ -241,6 +242,7 @@ void ZmqRelay::PublisherThread() {
                 mp.send(*pub_socket_);
             }
 
+            last_published_message_id_.store(message_id);
             stats_.packets_published++;
         } catch (const std::exception& e) {
             stats_.pub_send_errors++;
@@ -343,6 +345,7 @@ std::string ZmqRelay::HandleStatusCommand(const nlohmann::json& /* params */) {
     response["version"] = config_.protocol_version;
     response["release_version"] = KPACKET_RELEASE_VERSION;
     response["session_uuid"] = session_uuid_;
+    response["last_message_id"] = last_published_message_id_.load();
     return response.dump();
 }
 
@@ -351,9 +354,11 @@ std::string ZmqRelay::HandleHelloCommand(const nlohmann::json& /*params*/) {
     response["version"] = config_.protocol_version;
     response["release_version"] = KPACKET_RELEASE_VERSION;
     response["session_uuid"] = session_uuid_;
+    response["last_message_id"] = last_published_message_id_.load();
     response["capabilities"] = {
         {"multipart_raw", config_.pub_use_multipart_raw},
-        {"echo", true}
+        {"echo", true},
+        {"message_id_cursor", true}
     };
 
     if (player_name_provider_) {
@@ -436,6 +441,7 @@ std::string ZmqRelay::HandleStatsCommand(const nlohmann::json& /* params */) {
         {"packets_filtered", stats_.packets_filtered.load()},
         {"publish_dropped", stats_.publish_dropped.load()},
         {"pub_send_errors", stats_.pub_send_errors.load()},
+        {"last_message_id", last_published_message_id_.load()},
         {"queue_size", packet_queue_.size()}
     };
     return response.dump();
