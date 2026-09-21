@@ -22,6 +22,10 @@
 #include <optional>
 #include <vector>
 
+#ifndef KPACKET_PLUGIN_VERSION
+#define KPACKET_PLUGIN_VERSION 0.0
+#endif
+
 namespace kpacket
 {
     /**
@@ -43,7 +47,7 @@ namespace kpacket
 
     auto plugin::GetAuthor(void) const -> const char*
     {
-        return "Ashita Development Team";
+        return "Poroburu";
     }
 
     auto plugin::GetDescription(void) const -> const char*
@@ -58,7 +62,7 @@ namespace kpacket
 
     auto plugin::GetVersion(void) const -> double
     {
-        return 1.0f;
+        return KPACKET_PLUGIN_VERSION;
     }
 
     auto plugin::GetInterfaceVersion(void) const -> double

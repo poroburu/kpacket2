@@ -6,7 +6,7 @@ Steps to publish a versioned GitHub release with the Ashita plugin DLL.
 
 - Git semver lives in the root [`VERSION`](VERSION) file (e.g. `0.1.0-rc.1`).
 - Wire protocol version stays in `zmq_relay` config (`protocol_version = "v1"`) until a breaking change.
-- Ashita `GetVersion()` returns `1.0` (plugin API convention).
+- Ashita `GetVersion()` is `VERSION` packed into two decimals (`0.1.0` → `0.10`). The load line prints that as `version: 0.10`. Pre-release suffixes are not shown; `hello` / `status` still report the full `release_version`. Minor and patch must stay in `0`–`9`.
 
 Update [`CHANGELOG.md`](CHANGELOG.md) before tagging. Keep git tags aligned with [kparser2](https://github.com/poroburu/kparser2) for RC/GA releases.
 

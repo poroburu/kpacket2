@@ -67,7 +67,7 @@ Packets are streamed as JSON messages with comprehensive metadata including time
 
 Paired RC tags: **kpacket2 v0.1.0-rc.1** ↔ **kparser2 v0.1.0-rc.1** ↔ wire **`kpacket.v1`**.
 
-- Git semver is in the root [`VERSION`](VERSION) file; `hello` / `status` on `:5556` expose `release_version`.
+- Git semver is in the root [`VERSION`](VERSION) file; `hello` / `status` on `:5556` expose `release_version`. Ashita's load line uses the same semver packed into two decimals (`0.1.0` → `version: 0.10`) and author Poroburu.
 - Wire `version` in JSON meta remains `v1` until a breaking protocol change.
 
 ## Documentation
