@@ -1,6 +1,13 @@
-# kpacket - Advanced FFXI Packet Relay System
+# kpacket2 for Ashita v4
 
-A high-performance ZeroMQ-based packet relay system for Final Fantasy XI that captures, analyzes, and streams game packets in real-time.
+The plugin relays Final Fantasy XI packets to local tools using ZeroMQ. Run the parser on the same PC as the game.
+
+## Install the Windows plugin
+
+1. Close the game. Extract the **win-x86** ZIP for the plugin release, even on 64-bit Windows.
+2. Copy `kpacket.dll` and the included `libzmq-mt-*.dll` together into the game's `plugins` directory.
+3. Start the game with Ashita and type `/load kpacket`. Open kparser2 and choose **Live**.
+4. To check the exact plugin version, run `kparser2.Cli.exe hello`. The Ashita load line omits the RC suffix.
 
 ## Features
 
@@ -8,7 +15,7 @@ A high-performance ZeroMQ-based packet relay system for Final Fantasy XI that ca
 - **Multi-Socket Architecture** - PUB/SUB for streaming, REQ/REP for commands, PUSH/PULL for reliability
 - **Packet Classification** - Automatic categorization based on XiPackets documentation
 - **JSON Serialization** - Human-readable packet format with metadata
-- **Command Interface** - Remote control and packet injection capabilities
+- **Command Interface** - Local health checks and notifications
 - **High Performance** - Multi-threaded design with minimal latency
 - **Extensible** - Modular architecture for custom analyzers and tools
 
@@ -26,19 +33,18 @@ A high-performance ZeroMQ-based packet relay system for Final Fantasy XI that ca
 
 Install via vcpkg:
 ```bash
-vcpkg install cppzmq nlohmann-json
+vcpkg install cppzmq:x86-windows nlohmann-json:x86-windows
 ```
 
 ### Building
 
-Preferred on this machine (HorizonXI deploy):
+From the root of this repository with the HorizonXI launcher SDK installed:
 
 ```powershell
-# Close HorizonXI / Ashita first so plugins\kpacket.dll is not locked.
-powershell -File C:\Users\porob\git\kdev\kpacket2\build.ps1
+.\build.ps1 -Package
 ```
 
-That configures against the **installed** Ashita SDK (`%APPDATA%\HorizonXI-Launcher\HorizonXI\Game\plugins\sdk`) and copies `kpacket.dll` plus `libzmq` into `plugins\`.
+That configures against the **installed** Ashita SDK (`%APPDATA%\HorizonXI-Launcher\HorizonXI\Game\plugins\sdk`) and writes a versioned artifact under `bin\staged\` without touching a running game. Use `-Deploy` before the next game launch to install `kpacket.dll` and `libzmq`.
 
 Manual CMake:
 
@@ -55,18 +61,20 @@ Rebuild after every HorizonXI / Ashita SDK bump. Ashita 4.3 requires the plugin 
 2. Start the packet monitor client: `./bin/examples/packet_monitor.exe`
 3. Connect your tools to ZMQ endpoints:
    - `tcp://localhost:5555` - Packet streaming (SUB)
-   - `tcp://localhost:5556` - Commands (REQ)
+   - `tcp://localhost:5556` - Commands (REQ): `hello`, `status`, `stats`, **`echo`** / `notify` (prints a line in Ashita chat; not FFXI packet inject)
    - `tcp://localhost:5557` - Reliable queue (PULL)
+
+In-game you should see `[kpacket] Recording started (120s)` when `kparser2.cli record` starts. Use `--prompt` for a second line (`Cast: Yell, Cure, Protect`). Parser builds and parser-only resets do not require restarting FFXI; deploy a new kpacket build before the next game launch.
 
 ## Packet Format
 
-Packets are streamed as JSON messages with comprehensive metadata including timestamp, direction, packet type, and base64-encoded data.
+The default publisher sends a topic, JSON metadata, raw packet bytes and an optional raw chunk. The metadata includes a session ID and a message sequence number.
 
 ## Compatibility
 
-Paired RC tags: **kpacket2 v0.1.0-rc.1** ↔ **kparser2 v0.1.0-rc.1** ↔ wire **`kpacket.v1`**.
+The **kpacket2 v0.1.0-rc.2** candidate targets **kparser2 v0.1.0-rc.5** on wire **`kpacket.v1`**.
 
-- Git semver is in the root [`VERSION`](VERSION) file; `hello` / `status` on `:5556` expose `release_version`.
+- Git semver is in the root [`VERSION`](VERSION) file; `hello` / `status` on `:5556` expose `release_version`. Ashita's load line uses the same semver packed into two decimals (`0.1.0` → `version: 0.10`) and author Poroburu.
 - Wire `version` in JSON meta remains `v1` until a breaking protocol change.
 
 ## Documentation

@@ -1,10 +1,12 @@
-# Build kpacket2 (Ashita C++ plugin) and deploy to HorizonXI plugins folder.
+# Build kpacket2 (Ashita C++ plugin). Deployment is explicit and separate.
 #
 # Usage:
-#   .\build.ps1                    # Release build (default)
+#   .\build.ps1                    # Release build and stage artifact (default)
 #   .\build.ps1 -Configuration Debug
 #   .\build.ps1 -SkipConfigure     # rebuild only
 #   .\build.ps1 -BuildExamples     # also build packet_monitor tools
+#   .\build.ps1 -Package           # Release ZIP with the linked ZeroMQ runtime
+#   .\build.ps1 -Deploy             # explicitly install before launching the game
 
 [CmdletBinding()]
 param(
@@ -13,10 +15,16 @@ param(
 
     [switch] $SkipConfigure,
     [switch] $BuildExamples,
+    [switch] $Package,
+    [switch] $Deploy,
     [switch] $SkipVcVars
 )
 
 $ErrorActionPreference = "Stop"
+
+if ($Package -and ($Configuration -ne "Release" -or $Deploy -or $SkipConfigure)) {
+    throw "Use -Package for a fresh Release configuration without -Deploy or -SkipConfigure."
+}
 
 $RepoRoot = $PSScriptRoot
 $PresetName = if ($Configuration -eq "Debug") { "x86-debug-win" } else { "x86-release-win" }
@@ -26,6 +34,7 @@ $SdkPath = Join-Path $PluginPath "sdk"
 $VcpkgRoot = Join-Path $env:USERPROFILE "git\vcpkg"
 $BinOutput = Join-Path $RepoRoot "bin\kpacket.dll"
 $DeployedDll = Join-Path $PluginPath "kpacket.dll"
+$StageDirectory = Join-Path $RepoRoot "bin\staged"
 
 function Write-Step([string] $Message) {
     Write-Host ""
@@ -73,6 +82,8 @@ function Enter-MsvcX86Environment {
     $extra = @()
     if ($SkipConfigure) { $extra += "-SkipConfigure" }
     if ($BuildExamples) { $extra += "-BuildExamples" }
+    if ($Package) { $extra += "-Package" }
+    if ($Deploy) { $extra += "-Deploy" }
     $extra += "-SkipVcVars"
     $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $PSCommandPath, "-Configuration", $Configuration) + $extra
     $argString = ($argList | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join ' '
@@ -88,7 +99,7 @@ Write-Step "kpacket2 build ($Configuration)"
 Write-Host "Repo:       $RepoRoot"
 Write-Host "Preset:     $PresetName"
 Write-Host "Build dir:  $BuildDir"
-Write-Host "Deploy to:  $PluginPath"
+Write-Host "Deploy to:  $PluginPath (only with -Deploy)"
 
 if (-not (Test-Command cmake)) {
     throw "cmake not found on PATH."
@@ -138,16 +149,26 @@ function Deploy-Plugin {
 
 Push-Location $RepoRoot
 try {
+    # Keep deployment out of CMake's POST_BUILD hook. A live game may hold
+    # the destination DLL open; the build must still produce a usable staged
+    # artifact in that case.
+    $cmakeDeploy = "OFF"
     if (-not $SkipConfigure) {
         Write-Step "Configuring CMake preset: $PresetName"
-        cmake --preset $PresetName --fresh
+        cmake --preset $PresetName --fresh "-DKPACKET_DEPLOY=$cmakeDeploy"
+        if ($LASTEXITCODE -ne 0) {
+            throw "cmake configure failed with exit code $LASTEXITCODE"
+        }
+    }
+    else {
+        cmake -S $RepoRoot -B $BuildDir "-DKPACKET_DEPLOY=$cmakeDeploy"
         if ($LASTEXITCODE -ne 0) {
             throw "cmake configure failed with exit code $LASTEXITCODE"
         }
     }
 
     Write-Step "Building ($Configuration)"
-    cmake --build $BuildDir --config $Configuration
+    cmake --build $BuildDir --config $Configuration --target kpacket
     $buildExit = $LASTEXITCODE
 
     if ($BuildExamples) {
@@ -170,10 +191,14 @@ if (-not (Test-Path $BinOutput)) {
 }
 
 if ($buildExit -ne 0) {
-    Write-Warning "CMake reported exit code $buildExit (often the POST_BUILD copy step when the game has the plugin loaded)."
+    throw "cmake build failed with exit code $buildExit"
 }
 
-$deployed = Deploy-Plugin
+$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+New-Item -ItemType Directory -Path $StageDirectory -Force | Out-Null
+$stagedOutput = Join-Path $StageDirectory "kpacket-$Configuration-$stamp.dll"
+Copy-Item -Path $BinOutput -Destination $stagedOutput -Force
+Write-Host "Staged artifact: $stagedOutput"
 
 Write-Step "Verifying outputs"
 
@@ -186,9 +211,38 @@ foreach ($path in $found) {
     Write-Host "OK  $($item.FullName)  ($([math]::Round($item.Length / 1KB, 1)) KB, $($item.LastWriteTime))"
 }
 
-if (-not $deployed) {
+if ($Package) {
+    $version = (Get-Content -LiteralPath "$RepoRoot\VERSION" -Raw).Trim()
+    $headers = & dumpbin /nologo /headers $BinOutput
+    if ($LASTEXITCODE -or -not ($headers -match '14C machine \(x86\)')) { throw "Ashita requires an x86 plugin." }
+    $exports = & dumpbin /nologo /exports $BinOutput
+    if ($LASTEXITCODE) { throw "Cannot inspect plugin exports." }
+    foreach ($symbol in 'expCreatePlugin', 'expDestroyPlugin', 'expGetInterfaceVersion') {
+        if (-not ($exports -match "\s$symbol\s*$")) { throw "Missing Ashita export $symbol" }
+    }
+    $imports = & dumpbin /nologo /dependents $BinOutput
+    if ($LASTEXITCODE) { throw "Cannot inspect plugin dependencies." }
+    $zmq = @($imports | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^libzmq-mt-[\d_]+\.dll$' })
+    if ($zmq.Count -ne 1) { throw "Expected one dynamically linked x86 Release ZeroMQ runtime." }
+    $runtime = Join-Path "$VcpkgRoot\installed\x86-windows\bin" $zmq[0]
+    $files = @($BinOutput, $runtime, "$RepoRoot\README.md", "$RepoRoot\CHANGELOG.md",
+               "$RepoRoot\LICENSE.md", "$RepoRoot\LICENSES.md", "$RepoRoot\VERSION",
+               "$VcpkgRoot\installed\x86-windows\share\zeromq\copyright")
+    $dist = New-Item -ItemType Directory -Force -Path "$RepoRoot\dist"
+    $archive = Join-Path $dist.FullName "kpacket2-v$version-win-x86.zip"
+    Compress-Archive -LiteralPath $files -DestinationPath $archive -Force
+    Get-FileHash -LiteralPath $archive -Algorithm SHA256
+}
+
+if (-not $Deploy) {
     Write-Host ""
-    Write-Host "Build artifact ready in bin\, but deploy was skipped because the game has kpacket.dll loaded." -ForegroundColor Yellow
+    Write-Host "Build succeeded without touching the running game. Use -Deploy before the next game launch." -ForegroundColor Green
+    exit 0
+}
+
+if (-not (Deploy-Plugin)) {
+    Write-Host ""
+    Write-Host "Build succeeded, but deployment was skipped because kpacket.dll is loaded. The game does not need to be reset for parser work." -ForegroundColor Yellow
     exit 2
 }
 

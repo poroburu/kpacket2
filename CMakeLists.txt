@@ -28,6 +28,31 @@ project(${ASHITA_PROJECT_NAME} CXX)
 file(READ "${CMAKE_SOURCE_DIR}/VERSION" KPACKET_RELEASE_VERSION_RAW)
 string(STRIP "${KPACKET_RELEASE_VERSION_RAW}" KPACKET_RELEASE_VERSION)
 
+# Ashita prints GetVersion() with two decimal places ("0.10"). Pack
+# MAJOR.MINOR.PATCH into that slot (0.1.0 -> 0.10). Pre-release suffixes
+# are not shown. Minor and patch must stay single digits or the fields overlap.
+if(NOT KPACKET_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)(\\.([0-9]+))?")
+    message(FATAL_ERROR "VERSION must start with MAJOR.MINOR[.PATCH], got '${KPACKET_RELEASE_VERSION}'")
+endif()
+set(KPACKET_VER_MAJOR "${CMAKE_MATCH_1}")
+set(KPACKET_VER_MINOR "${CMAKE_MATCH_2}")
+if(CMAKE_MATCH_4 STREQUAL "")
+    set(KPACKET_VER_PATCH 0)
+else()
+    set(KPACKET_VER_PATCH "${CMAKE_MATCH_4}")
+endif()
+if(KPACKET_VER_MINOR GREATER 9 OR KPACKET_VER_PATCH GREATER 9)
+    message(FATAL_ERROR "Ashita shows GetVersion() as two decimals; minor and patch must be 0-9 (VERSION=${KPACKET_RELEASE_VERSION})")
+endif()
+math(EXPR KPACKET_PLUGIN_VERSION_HUNDREDTHS "${KPACKET_VER_MAJOR} * 100 + ${KPACKET_VER_MINOR} * 10 + ${KPACKET_VER_PATCH}")
+math(EXPR KPACKET_PLUGIN_VERSION_WHOLE "${KPACKET_PLUGIN_VERSION_HUNDREDTHS} / 100")
+math(EXPR KPACKET_PLUGIN_VERSION_FRAC "${KPACKET_PLUGIN_VERSION_HUNDREDTHS} % 100")
+if(KPACKET_PLUGIN_VERSION_FRAC LESS 10)
+    set(KPACKET_PLUGIN_VERSION "${KPACKET_PLUGIN_VERSION_WHOLE}.0${KPACKET_PLUGIN_VERSION_FRAC}")
+else()
+    set(KPACKET_PLUGIN_VERSION "${KPACKET_PLUGIN_VERSION_WHOLE}.${KPACKET_PLUGIN_VERSION_FRAC}")
+endif()
+
 # Enable generation of compile_commands.json
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -71,7 +96,10 @@ set(${ASHITA_PROJECT_NAME}_src
 
 # Define the library..
 add_library(${ASHITA_PROJECT_NAME} MODULE ${${ASHITA_PROJECT_NAME}_res} ${${ASHITA_PROJECT_NAME}_src})
-target_compile_definitions(${ASHITA_PROJECT_NAME} PRIVATE "KPACKET_RELEASE_VERSION=\"${KPACKET_RELEASE_VERSION}\"")
+target_compile_definitions(${ASHITA_PROJECT_NAME} PRIVATE
+    "KPACKET_RELEASE_VERSION=\"${KPACKET_RELEASE_VERSION}\""
+    "KPACKET_PLUGIN_VERSION=${KPACKET_PLUGIN_VERSION}"
+    )
 set_target_properties(${ASHITA_PROJECT_NAME} PROPERTIES
     CXX_EXTENSIONS ON           # Enable CXX extensions..
     CXX_STANDARD_REQUIRED ON    # Mark the CXX standard option as a requirement..
@@ -110,8 +138,10 @@ target_link_libraries(${ASHITA_PROJECT_NAME} PRIVATE cppzmq)
 find_package(nlohmann_json CONFIG REQUIRED)
 target_link_libraries(${ASHITA_PROJECT_NAME} PRIVATE nlohmann_json)
 
-# Copy plugin and its runtime dependency .dlls to the plugin directory
-if (WIN32)
+# Copy plugin and its runtime dependency .dlls to the plugin directory only
+# when explicitly enabled. A loaded Ashita plugin cannot be replaced safely.
+option(KPACKET_DEPLOY "Deploy the built plugin into the Ashita plugin directory" OFF)
+if (WIN32 AND KPACKET_DEPLOY)
     add_custom_command(TARGET ${ASHITA_PROJECT_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "$<TARGET_FILE:${ASHITA_PROJECT_NAME}>"

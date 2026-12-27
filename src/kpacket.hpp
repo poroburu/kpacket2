@@ -33,6 +33,9 @@
 #include "zmq_relay.hpp"
 #include "packet_types.hpp"
 #include <memory>
+#include <mutex>
+#include <queue>
+#include <string>
 
 namespace kpacket
 {
@@ -45,6 +48,8 @@ namespace kpacket
         
         // ZMQ Relay System
         std::unique_ptr<kpacket::ZmqRelay> zmq_relay_;
+        std::mutex echo_mutex_;
+        std::queue<std::string> echo_queue_;
 
     public:
         plugin(void);

@@ -96,6 +96,8 @@ All packets are serialized to JSON with the following structure:
   "packet_id": 10,
   "packet_name": "GP_CLI_COMMAND_LOGIN",
   "size": 92,
+  "session_uuid": "session_1640995200000",
+  "message_id": 15421,
   "data": "base64_encoded_packet_data",
   "metadata": {
     "injected": false,
@@ -124,17 +126,32 @@ Response:
 ```json
 {
   "status": "running",
+  "session_uuid": "session_1640995200000",
+  "last_message_id": 15421,
   "uptime": 3600,
   "config": {
-    "pub_endpoint": "tcp://*:5555",
-    "rep_endpoint": "tcp://*:5556",
-    "push_endpoint": "tcp://*:5557",
+    "pub_endpoint": "tcp://127.0.0.1:5555",
+    "rep_endpoint": "tcp://127.0.0.1:5556",
+    "push_endpoint": "tcp://127.0.0.1:5557",
     "packet_streaming": true,
     "command_interface": true,
     "reliable_queue": true
   }
 }
 ```
+
+### Echo / notify Command
+
+Prints a line in the Ashita chat log (local UI only; does **not** inject an FFXI 0x17 packet). The plugin queues the text on the command thread and writes it from `Direct3DPresent`.
+
+```json
+{
+  "command": "echo",
+  "params": { "text": "Recording started (120s). Cast: Yell, Cure, Protect, Blaze Spikes" }
+}
+```
+
+`notify` is an alias. Response: `{"ok": true}`.
 
 ### Statistics Command
 ```json
@@ -152,6 +169,7 @@ Response:
     "commands_processed": 23,
     "packets_injected": 0,
     "packets_filtered": 1205,
+    "last_message_id": 15421,
     "queue_size": 0
   }
 }
@@ -209,10 +227,8 @@ Response:
 
 ### Network Exposure
 
-- Default configuration binds to all interfaces (`*`)
-- Consider firewall rules and network segmentation
-- Authentication mechanisms for production use
-- Rate limiting for command interface
+- The plugin binds all three sockets to IPv4 loopback. Run the parser on the same PC.
+- Other local processes can still access the relay. The wire protocol has no authentication.
 
 ## Integration Points
 

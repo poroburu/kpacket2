@@ -20,6 +20,11 @@
  */
 #include "kpacket.hpp"
 #include <optional>
+#include <vector>
+
+#ifndef KPACKET_PLUGIN_VERSION
+#define KPACKET_PLUGIN_VERSION 0.0
+#endif
 
 namespace kpacket
 {
@@ -42,7 +47,7 @@ namespace kpacket
 
     auto plugin::GetAuthor(void) const -> const char*
     {
-        return "Ashita Development Team";
+        return "Poroburu";
     }
 
     auto plugin::GetDescription(void) const -> const char*
@@ -57,7 +62,7 @@ namespace kpacket
 
     auto plugin::GetVersion(void) const -> double
     {
-        return 1.0f;
+        return KPACKET_PLUGIN_VERSION;
     }
 
     auto plugin::GetInterfaceVersion(void) const -> double
@@ -82,17 +87,20 @@ namespace kpacket
         this->id_   = id;
 
         try {
-            kpacket::ZmqRelay::Config config;
-            config.pub_endpoint = "tcp://*:5555";
-            config.rep_endpoint = "tcp://*:5556";  
-            config.push_endpoint = "tcp://*:5557";
-            
-            zmq_relay_ = std::make_unique<kpacket::ZmqRelay>(config);
+            zmq_relay_ = std::make_unique<kpacket::ZmqRelay>();
             
             zmq_relay_->SetPacketInjector([this](uint16_t pid, const std::vector<uint8_t>& pdata) -> bool {
                 this->log_->Logf(0, "kpacket", 
                     "Packet injection requested: ID=0x%04X, Size=%zu", pid, pdata.size());
                 return false;
+            });
+
+            zmq_relay_->SetChatEcho([this](std::string text) {
+                std::lock_guard<std::mutex> lock(this->echo_mutex_);
+                if (this->echo_queue_.size() >= 32) {
+                    this->echo_queue_.pop();
+                }
+                this->echo_queue_.push(std::move(text));
             });
 
             zmq_relay_->SetPlayerNameProvider([this]() -> std::optional<std::string> {
@@ -157,6 +165,14 @@ namespace kpacket
 
         std::vector<std::string> args{};
         const auto count = Ashita::Commands::GetCommandArgs(command, &args);
+
+        HANDLECOMMAND("/kpacket")
+        {
+            UNREFERENCED_PARAMETER(count);
+            this->core_->GetChatManager()->Write(
+                1, false, "[kpacket] echo via JSON command on tcp://localhost:5556 (command=echo)");
+            return true;
+        }
 
         HANDLECOMMAND("/example")
         {
@@ -301,6 +317,31 @@ namespace kpacket
         UNREFERENCED_PARAMETER(pDestRect);
         UNREFERENCED_PARAMETER(hDestWindowOverride);
         UNREFERENCED_PARAMETER(pDirtyRegion);
+
+        std::vector<std::string> pending;
+        {
+            std::lock_guard<std::mutex> lock(this->echo_mutex_);
+            while (!this->echo_queue_.empty()) {
+                pending.push_back(std::move(this->echo_queue_.front()));
+                this->echo_queue_.pop();
+            }
+        }
+
+        if (pending.empty() || this->core_ == nullptr) {
+            return;
+        }
+
+        auto* chat = this->core_->GetChatManager();
+        if (chat == nullptr) {
+            return;
+        }
+
+        for (auto& line : pending) {
+            if (line.rfind("[kpacket]", 0) != 0) {
+                line.insert(0, "[kpacket] ");
+            }
+            chat->Write(1, false, line.c_str());
+        }
     }
 
     auto plugin::Direct3DSetRenderState(D3DRENDERSTATETYPE State, DWORD* Value) -> bool
