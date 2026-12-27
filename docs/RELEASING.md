@@ -4,50 +4,45 @@ Steps to publish a versioned GitHub release with the Ashita plugin DLL.
 
 ## Versioning
 
-- Git semver lives in the root [`VERSION`](VERSION) file (e.g. `0.1.0-rc.1`).
+- Git semver lives in the root [`VERSION`](../VERSION) file (e.g. `0.1.0-rc.2`).
 - Wire protocol version stays in `zmq_relay` config (`protocol_version = "v1"`) until a breaking change.
 - Ashita `GetVersion()` is `VERSION` packed into two decimals (`0.1.0` → `0.10`). The load line prints that as `version: 0.10`. Pre-release suffixes are not shown; `hello` / `status` still report the full `release_version`. Minor and patch must stay in `0`–`9`.
 
-Update [`CHANGELOG.md`](CHANGELOG.md) before tagging. Keep git tags aligned with [kparser2](https://github.com/poroburu/kparser2) for RC/GA releases.
+Update [`CHANGELOG.md`](../CHANGELOG.md) and `VERSION` before tagging. The plugin and parser have independent RC numbers. Build the published ZIP from the exact tagged commit.
 
 ## Pre-release checklist
 
 ```powershell
 cd C:\path\to\kpacket2
-.\build.ps1 -Configuration Release
+.\build.ps1 -Configuration Release -Package
 # optional oracle:
 .\build.ps1 -Configuration Release -BuildExamples
-# install only before the next game launch:
-.\build.ps1 -Configuration Release -Deploy
 ```
 
 The normal build stages a versioned artifact without touching a running game.
-Use `-Deploy` only before the next game launch; parser builds and parser-only
+Use `-Deploy` only before the next game launch. Parser builds and parser-only
 resets do not require restarting FFXI. Verify `hello` / `status` on `:5556`
 report `release_version` matching `VERSION` after loading the deployed plugin.
 
 ## Build release zip
 
 ```powershell
-$ver = Get-Content VERSION | ForEach-Object { $_.Trim() }
-$out = "dist/v$ver"
-New-Item -ItemType Directory -Force -Path $out | Out-Null
-
-Copy-Item bin\kpacket.dll $out\
-Copy-Item README.md, CHANGELOG.md, LICENSE.md $out\
-
-Compress-Archive -Path "$out/*" -DestinationPath "dist/kpacket2-v$ver-win-x86.zip" -Force
+$ver = (Get-Content VERSION -Raw).Trim()
+.\build.ps1 -Configuration Release -Package
 ```
 
-Copy any vcpkg runtime DLLs required beside `kpacket.dll` if your build links them dynamically.
+Check the SHA-256 and contents of `dist/kpacket2-v$ver-win-x86.zip`. The build checks the x86 architecture and Ashita exports and packages the ZeroMQ DLL named in the plugin import table.
 
 ## Tag and GitHub release
 
 ```powershell
-git add VERSION CHANGELOG.md docs/RELEASING.md
-git commit -m "Release v$ver"
+# After the release PR merges, rebuild from the commit that will carry the tag.
+git switch main
+git pull --ff-only
+$ver = (Get-Content VERSION -Raw).Trim()
+.\build.ps1 -Configuration Release -Package
+if ($LASTEXITCODE) { throw 'Release build failed.' }
 git tag -a "v$ver" -m "kpacket2 v$ver"
-git push origin main
 git push origin "v$ver"
 
 gh release create "v$ver" "dist/kpacket2-v$ver-win-x86.zip" `

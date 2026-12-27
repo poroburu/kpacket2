@@ -5,6 +5,7 @@
 #   .\build.ps1 -Configuration Debug
 #   .\build.ps1 -SkipConfigure     # rebuild only
 #   .\build.ps1 -BuildExamples     # also build packet_monitor tools
+#   .\build.ps1 -Package           # Release ZIP with the linked ZeroMQ runtime
 #   .\build.ps1 -Deploy             # explicitly install before launching the game
 
 [CmdletBinding()]
@@ -14,11 +15,16 @@ param(
 
     [switch] $SkipConfigure,
     [switch] $BuildExamples,
+    [switch] $Package,
     [switch] $Deploy,
     [switch] $SkipVcVars
 )
 
 $ErrorActionPreference = "Stop"
+
+if ($Package -and ($Configuration -ne "Release" -or $Deploy -or $SkipConfigure)) {
+    throw "Use -Package for a fresh Release configuration without -Deploy or -SkipConfigure."
+}
 
 $RepoRoot = $PSScriptRoot
 $PresetName = if ($Configuration -eq "Debug") { "x86-debug-win" } else { "x86-release-win" }
@@ -76,6 +82,7 @@ function Enter-MsvcX86Environment {
     $extra = @()
     if ($SkipConfigure) { $extra += "-SkipConfigure" }
     if ($BuildExamples) { $extra += "-BuildExamples" }
+    if ($Package) { $extra += "-Package" }
     if ($Deploy) { $extra += "-Deploy" }
     $extra += "-SkipVcVars"
     $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $PSCommandPath, "-Configuration", $Configuration) + $extra
@@ -161,7 +168,7 @@ try {
     }
 
     Write-Step "Building ($Configuration)"
-    cmake --build $BuildDir --config $Configuration
+    cmake --build $BuildDir --config $Configuration --target kpacket
     $buildExit = $LASTEXITCODE
 
     if ($BuildExamples) {
@@ -202,6 +209,29 @@ if (Test-Path $DeployedDll) { $found += $DeployedDll }
 foreach ($path in $found) {
     $item = Get-Item $path
     Write-Host "OK  $($item.FullName)  ($([math]::Round($item.Length / 1KB, 1)) KB, $($item.LastWriteTime))"
+}
+
+if ($Package) {
+    $version = (Get-Content -LiteralPath "$RepoRoot\VERSION" -Raw).Trim()
+    $headers = & dumpbin /nologo /headers $BinOutput
+    if ($LASTEXITCODE -or -not ($headers -match '14C machine \(x86\)')) { throw "Ashita requires an x86 plugin." }
+    $exports = & dumpbin /nologo /exports $BinOutput
+    if ($LASTEXITCODE) { throw "Cannot inspect plugin exports." }
+    foreach ($symbol in 'expCreatePlugin', 'expDestroyPlugin', 'expGetInterfaceVersion') {
+        if (-not ($exports -match "\s$symbol\s*$")) { throw "Missing Ashita export $symbol" }
+    }
+    $imports = & dumpbin /nologo /dependents $BinOutput
+    if ($LASTEXITCODE) { throw "Cannot inspect plugin dependencies." }
+    $zmq = @($imports | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^libzmq-mt-[\d_]+\.dll$' })
+    if ($zmq.Count -ne 1) { throw "Expected one dynamically linked x86 Release ZeroMQ runtime." }
+    $runtime = Join-Path "$VcpkgRoot\installed\x86-windows\bin" $zmq[0]
+    $files = @($BinOutput, $runtime, "$RepoRoot\README.md", "$RepoRoot\CHANGELOG.md",
+               "$RepoRoot\LICENSE.md", "$RepoRoot\LICENSES.md", "$RepoRoot\VERSION",
+               "$VcpkgRoot\installed\x86-windows\share\zeromq\copyright")
+    $dist = New-Item -ItemType Directory -Force -Path "$RepoRoot\dist"
+    $archive = Join-Path $dist.FullName "kpacket2-v$version-win-x86.zip"
+    Compress-Archive -LiteralPath $files -DestinationPath $archive -Force
+    Get-FileHash -LiteralPath $archive -Algorithm SHA256
 }
 
 if (-not $Deploy) {

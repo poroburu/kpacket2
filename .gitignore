@@ -5,6 +5,8 @@
 ##
 
 # User-Specific Files
+# CMake generates this from .clangd.in with the local build directory.
+/.clangd
 *.rsuser
 *.suo
 *.user
