@@ -40,9 +40,10 @@ namespace kpacket {
 class ZmqRelay {
 public:
     struct Config {
-        std::string pub_endpoint = "tcp://*:5555";      // Packet streaming
-        std::string rep_endpoint = "tcp://*:5556";      // Command interface
-        std::string push_endpoint = "tcp://*:5557";     // Reliable queuing
+        // The desktop parser runs alongside the game. Keep captures and commands local.
+        std::string pub_endpoint = "tcp://127.0.0.1:5555";
+        std::string rep_endpoint = "tcp://127.0.0.1:5556";
+        std::string push_endpoint = "tcp://127.0.0.1:5557";
         bool enable_packet_streaming = true;
         bool enable_command_interface = true;
         bool enable_reliable_queue = true;

@@ -130,9 +130,9 @@ Response:
   "last_message_id": 15421,
   "uptime": 3600,
   "config": {
-    "pub_endpoint": "tcp://*:5555",
-    "rep_endpoint": "tcp://*:5556",
-    "push_endpoint": "tcp://*:5557",
+    "pub_endpoint": "tcp://127.0.0.1:5555",
+    "rep_endpoint": "tcp://127.0.0.1:5556",
+    "push_endpoint": "tcp://127.0.0.1:5557",
     "packet_streaming": true,
     "command_interface": true,
     "reliable_queue": true
@@ -227,10 +227,8 @@ Response:
 
 ### Network Exposure
 
-- Default configuration binds to all interfaces (`*`)
-- Consider firewall rules and network segmentation
-- Authentication mechanisms for production use
-- Rate limiting for command interface
+- The plugin binds all three sockets to IPv4 loopback. Run the parser on the same PC.
+- Other local processes can still access the relay. The wire protocol has no authentication.
 
 ## Integration Points
 

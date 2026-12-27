@@ -87,12 +87,7 @@ namespace kpacket
         this->id_   = id;
 
         try {
-            kpacket::ZmqRelay::Config config;
-            config.pub_endpoint = "tcp://*:5555";
-            config.rep_endpoint = "tcp://*:5556";  
-            config.push_endpoint = "tcp://*:5557";
-            
-            zmq_relay_ = std::make_unique<kpacket::ZmqRelay>(config);
+            zmq_relay_ = std::make_unique<kpacket::ZmqRelay>();
             
             zmq_relay_->SetPacketInjector([this](uint16_t pid, const std::vector<uint8_t>& pdata) -> bool {
                 this->log_->Logf(0, "kpacket", 
